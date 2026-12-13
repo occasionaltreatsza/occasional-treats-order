@@ -350,6 +350,24 @@
       .cart-bar { background: #365746; }
       input, select, textarea { font-size: 16px; min-height: 46px; }
     }
+
+    .portal-nav { display:flex; gap:10px; margin:12px 0 16px; }
+    .portal-nav button { flex:1; min-height:46px; border:1px solid #cbd5e1; border-radius:9px; background:#fff; color:#173f70; font-weight:bold; font-size:14px; cursor:pointer; }
+    .portal-nav button.active { background:#2463a6; color:#fff; border-color:#2463a6; }
+    .announcement { background:#fff8e6; border:1px solid #f0d58c; border-left:4px solid #d99b24; border-radius:9px; padding:12px 14px; margin:10px 0; line-height:1.45; }
+    .announcement strong { display:block; margin-bottom:3px; }
+    .product-photo { width:88px; height:88px; object-fit:cover; border-radius:9px; background:#f1f5f9; flex-shrink:0; }
+    .menu-item { align-items:center; }
+    .manage-help { font-size:13px; color:#52647a; line-height:1.5; margin:0 0 12px; }
+    .order-detail-line { display:flex; justify-content:space-between; gap:10px; padding:9px 0; border-bottom:1px solid #e2e8f0; font-size:14px; }
+    .order-detail-line:last-child { border-bottom:0; }
+    .request-item { border:1px solid #dbe3ec; border-radius:8px; padding:10px; margin:8px 0; }
+    .request-item-grid { display:grid; grid-template-columns:1fr 95px; gap:10px; align-items:center; }
+    .status-note { background:#eef4fb; border-radius:8px; padding:10px; font-size:13px; line-height:1.45; }
+    .error-text { color:#a32626; font-weight:bold; }
+    .success-text { color:#26713a; font-weight:bold; }
+    @media(max-width:520px) { .product-photo { width:72px; height:72px; } .menu-item { gap:10px; } .portal-nav { position:sticky; top:0; z-index:40; background:#f4f7f3; padding:6px 0; } }
+
   </style>
 </head>
 
@@ -370,8 +388,67 @@
     <a id="waLinkTop" href="#" target="_blank" class="whatsapp-btn">Chat on WhatsApp</a>
   </div>
 
+  <div id="announcementArea"></div>
+
+  <div id="portalWelcome" class="card" style="text-align:center;padding:26px 18px;margin:18px 0;">
+    <h2 style="margin-top:0">Welcome to Occasional Treats</h2>
+    <p class="manage-help">What would you like to do today?</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:18px">
+      <button type="button" class="primary" style="min-height:64px;font-size:17px" onclick="showPortalView('place')">🛒 New Order</button>
+      <button type="button" id="manageOrderChoice" class="secondary" style="min-height:64px;font-size:17px" onclick="showPortalView('manage')">📦 Manage My Order</button>
+    </div>
+  </div>
+  <div class="portal-nav" id="portalNav" style="display:none">
+    <button type="button" id="portalBackButton" onclick="showPortalHome()">← Back to choices</button>
+    <strong id="portalSectionTitle">New Order</strong>
+  </div>
+
+  <div id="manageView" style="display:none">
+    <div class="card">
+      <h2>Manage My Order</h2>
+      <p class="manage-help">Enter your order number and the WhatsApp number you used when placing the order. We’ll verify these details before showing your order.</p>
+      <div class="grid">
+        <div><label>Order Number *</label><input id="lookupOrderId" placeholder="e.g. ORD001"></div>
+        <div><label>WhatsApp Number *</label><input id="lookupPhone" type="tel" placeholder="e.g. 082 123 4567 or +27 82 123 4567"></div>
+      </div>
+      <button type="button" class="primary" id="lookupBtn" style="width:100%;margin-top:12px" onclick="lookupOrder()">Find My Order</button>
+      <div id="lookupMessage" class="message"></div>
+    </div>
+    <div id="managedOrderPanel" style="display:none">
+      <div class="card">
+        <h2>Order <span id="managedOrderId"></span></h2>
+        <div id="managedOrderSummary"></div>
+        <div class="status-note" id="managedPaymentSummary" style="margin-top:12px"></div>
+      </div>
+      <div class="card" id="changeRequestCard">
+        <h2>Request a Change</h2>
+        <p class="manage-help">You can request changes to quantities, flavours, fourth savoury choices or collection details. Your order will only change after our team approves the request.</p>
+        <div id="changeItemsEditor"></div>
+        <div class="grid" style="margin-top:12px">
+          <div><label>Requested Collection Date</label><input id="changeDate" type="date" onchange="refreshChangeTimeSlots()"></div>
+          <div><label>Requested Collection Time</label><select id="changeTime"><option value="">Keep current time</option></select></div>
+        </div>
+        <div style="margin-top:10px"><label>Message to Occasional Treats (optional)</label><textarea id="changeMessage" placeholder="Tell us what you would like changed..."></textarea></div>
+        <button type="button" class="primary" id="sendChangeBtn" style="width:100%;margin-top:12px" onclick="sendChangeRequest()">Submit Change Request</button>
+        <div id="changeMessageResult" class="message"></div>
+      </div>
+      <div class="card" id="cancellationCard">
+        <h2>Request Cancellation</h2>
+        <p class="manage-help">Cancellation requests are reviewed by our team. Your order remains active until cancellation is approved.</p>
+        <label>Reason for Cancellation *</label>
+        <select id="cancelReason" onchange="toggleOtherReason()">
+          <option value="">Choose a reason</option><option>Change of plans</option><option>Duplicate order</option><option>Unable to collect</option><option>Ordered by mistake</option><option>Other</option>
+        </select>
+        <div id="otherReasonWrap" style="display:none;margin-top:10px"><label>Please explain *</label><textarea id="otherReason" placeholder="Please tell us the reason..."></textarea></div>
+        <div style="margin-top:10px"><label>Additional Details (optional)</label><textarea id="cancelDetails" placeholder="Anything else we should know..."></textarea></div>
+        <button type="button" class="danger-sm" id="sendCancelBtn" style="width:100%;margin-top:12px;padding:12px" onclick="sendCancellationRequest()">Submit Cancellation Request</button>
+        <div id="cancelMessageResult" class="message"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- VIEW 1: CLEAN MENU BROWSER -->
-  <div id="menuView">
+  <div id="menuView" style="display:none">
     <div id="categoryTabs" class="category-tabs"></div>
 
     <div class="card">
@@ -405,7 +482,7 @@
         </div>
         <div>
           <label>WhatsApp Number *</label>
-          <input id="phone" type="tel" placeholder="e.g. 082 123 4567">
+          <input id="phone" type="tel" placeholder="e.g. 082 123 4567 or +27 82 123 4567">
         </div>
         <div>
           <label>Collection Date *</label>
@@ -537,8 +614,8 @@
 </div>
 
 <script>
-  // PASTE YOUR APPS SCRIPT WEB APP URL HERE:
-  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzmVzuX4a5qEj4SbGkU86T_QhA7g0GfEBelBTH4TBx4EKU6-J6nl-nqRHvqM_2PQCc/exec?view=order";
+  // IMPORTANT: Keep this matching your single active Apps Script Web App (/exec) URL:
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzmVzuX4a5qEj4SbGkU86T_QhA7g0GfEBelBTH4TBx4EKU6-J6nl-nqRHvqM_2PQCc/exec";
 
   let categories = [];
   let products = [];
@@ -554,8 +631,19 @@
 
   let collectionCalendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   let busy = false;
+  let portalData = {};
+  let managedOrder = null;
+  let managedPaymentSummary = null;
+  let managedPhone = "";
+  let managementBusy = false;
+  let changeDraftRows = [];
 
   function money(v) { return "R" + Number(v || 0).toFixed(2); }
+
+  function escapeHtml(value) {
+    return String(value == null ? "" : value)
+      .replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
 
   function todayString() {
     const t = new Date();
@@ -576,7 +664,10 @@
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(payload)
     });
-    return await res.json();
+    if (!res.ok) throw new Error("The ordering service is temporarily unavailable. Please try again.");
+    const result = await res.json();
+    if (result && result.success === false && result.error) throw new Error(result.error);
+    return result;
   }
 
   // --- LOAD MENU ---
@@ -588,8 +679,11 @@
           img.src = "data:image/png;base64," + data.logoBase64;
           img.style.display = "inline-block";
         }
+        portalData = data || {};
         categories = data.categories || [];
         products = data.products || [];
+        renderAnnouncements(data.announcements || []);
+        if (data.customerOrderManagementEnabled === false) document.getElementById("manageOrderChoice").style.display = "none";
         flavours = data.flavours || {};
         platterOptions = data.platterOptionsList || [];
         if (data.platterSpecs) platterSpecs = data.platterSpecs;
@@ -677,10 +771,21 @@
 
       const info = document.createElement("div");
       info.className = "item-info";
+      const description = prod.description || desc;
       info.innerHTML =
-        '<div class="item-title">' + prod.name + '</div>' +
-        (desc ? '<div class="item-desc">' + desc + '</div>' : '') +
+        '<div class="item-title"></div>' +
+        (description ? '<div class="item-desc"></div>' : '') +
         '<div class="item-price">' + money(prod.price) + ' each</div>';
+      info.querySelector(".item-title").textContent = prod.name || "";
+      if (description) info.querySelector(".item-desc").textContent = description;
+      if (prod.imageUrl) {
+        const photo = document.createElement("img");
+        photo.className = "product-photo";
+        photo.alt = prod.name || "Product";
+        photo.loading = "lazy";
+        photo.src = prod.imageUrl;
+        row.appendChild(photo);
+      }
 
       const btn = document.createElement("button");
       btn.type = "button";
@@ -701,7 +806,7 @@
 
     document.getElementById("modalTitle").textContent = prod.name;
     document.getElementById("modalPrice").textContent = money(prod.price) + " each";
-    document.getElementById("modalDesc").textContent = getPlatterDescription(prod.name) || "";
+    document.getElementById("modalDesc").textContent = getPlatterDescription(prod.name) || prod.description || "";
     document.getElementById("modalQty").value = 1;
 
     const choiceSec = document.getElementById("modalChoiceSection");
@@ -860,8 +965,8 @@
       row.className = "cart-summary-row";
       row.innerHTML =
         '<div>' +
-          '<strong>' + it.quantity + ' × ' + it.productName + '</strong>' +
-          (choiceText ? '<div class="muted">' + choiceText + '</div>' : '') +
+          '<strong>' + escapeHtml(it.quantity) + ' × ' + escapeHtml(it.productName) + '</strong>' +
+          (choiceText ? '<div class="muted">' + escapeHtml(choiceText) + '</div>' : '') +
         '</div>' +
         '<div style="display:flex;align-items:center;gap:10px;">' +
           '<strong>' + money(it.lineTotal) + '</strong>' +
@@ -934,7 +1039,8 @@
       const date = new Date(year, month, day);
       const val = year + "-" + String(month + 1).padStart(2, "0") + "-" + String(day).padStart(2, "0");
       const btn = document.createElement("button"); btn.type = "button"; btn.className = "calendar-day"; btn.textContent = day;
-      if (val < today || date.getDay() === 0) btn.disabled = true;
+      const blocked = (portalData.unavailableDates || []).some(x => x.startDate && x.startDate <= val && (!x.endDate || x.endDate >= val) && (x.fullDay || /full/i.test(x.blockType || "")));
+      if (val < today || date.getDay() === 0 || blocked) { btn.disabled = true; if (blocked) btn.title = "Unavailable"; }
       else {
         if (val === selected) btn.classList.add("selected");
         btn.onclick = () => {
@@ -1033,6 +1139,195 @@
         showMessage(err.message || "Could not submit order.", true);
       });
   }
+
+  // --- CUSTOMER ORDER MANAGEMENT ---
+  function showPortalHome() {
+    document.getElementById("portalWelcome").style.display = "block";
+    document.getElementById("portalNav").style.display = "none";
+    document.getElementById("menuView").style.display = "none";
+    document.getElementById("checkoutView").style.display = "none";
+    document.getElementById("manageView").style.display = "none";
+    document.getElementById("cartBar").style.display = "none";
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+
+  function showPortalView(which) {
+    const manage = which === "manage";
+    document.getElementById("portalWelcome").style.display = "none";
+    document.getElementById("portalNav").style.display = "flex";
+    document.getElementById("portalSectionTitle").textContent = manage ? "Manage My Order" : "New Order";
+    document.getElementById("menuView").style.display = manage ? "none" : "block";
+    document.getElementById("checkoutView").style.display = "none";
+    document.getElementById("manageView").style.display = manage ? "block" : "none";
+    document.getElementById("cartBar").style.display = manage ? "none" : (cart.length ? "block" : "none");
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+
+  function renderAnnouncements(items) {
+    const area = document.getElementById("announcementArea");
+    area.innerHTML = "";
+    (items || []).forEach(item => {
+      const box = document.createElement("div"); box.className = "announcement";
+      const title = document.createElement("strong"); title.textContent = item.title || "Announcement";
+      const body = document.createElement("div"); body.textContent = item.message || item.text || "";
+      box.append(title, body); area.appendChild(box);
+    });
+  }
+
+  async function lookupOrder() {
+    if (managementBusy) return;
+    const orderId = document.getElementById("lookupOrderId").value.trim();
+    const phone = document.getElementById("lookupPhone").value.trim();
+    const msg = document.getElementById("lookupMessage");
+    if (!orderId || !phone) { msg.textContent = "Please enter your order number and WhatsApp number."; msg.className="message error-text"; return; }
+    managementBusy = true; msg.textContent = "Checking your details..."; msg.className="message";
+    document.getElementById("lookupBtn").disabled = true;
+    try {
+      const result = await callApi("lookupCustomerOrder", {orderId:orderId, phone:phone});
+      if (result.error || result.success === false) throw new Error(result.error || "We could not find your order.");
+      managedOrder = result.order; managedPaymentSummary = result.paymentSummary; managedPhone = phone;
+      renderManagedOrder(result);
+      msg.textContent = "Order found. Your details have been verified."; msg.className="message success-text";
+      document.getElementById("managedOrderPanel").style.display="block";
+    } catch(err) { msg.textContent = err.message || "Could not find order."; msg.className="message error-text"; document.getElementById("managedOrderPanel").style.display="none"; }
+    finally { managementBusy=false; document.getElementById("lookupBtn").disabled=false; }
+  }
+
+  function renderManagedOrder(result) {
+    const o = result.order || {};
+    document.getElementById("managedOrderId").textContent = o.orderId || o.id || document.getElementById("lookupOrderId").value.trim();
+    const summary = document.getElementById("managedOrderSummary"); summary.innerHTML="";
+    const addLine = (label,value) => { const d=document.createElement("div"); d.className="order-detail-line"; const a=document.createElement("span"); a.textContent=label; const b=document.createElement("strong"); b.textContent=value; d.append(a,b); summary.appendChild(d); };
+    addLine("Customer",o.customerName || ""); addLine("Collection",String(o.collectionDate || "")+" at "+String(o.collectionTime || "")); addLine("Status",o.status || "");
+    (o.items || []).forEach(it => { const desc=[it.productName || it.product || "Item",it.flavour,it.platterFourthSavoury ? "Fourth savoury: "+it.platterFourthSavoury : ""].filter(Boolean).join(" — "); addLine((Number(it.quantity)||0)+" × "+desc,money(it.lineTotal)); });
+    addLine("Order Total",money(o.total));
+    const ps=result.paymentSummary || {};
+    const paymentBox=document.getElementById("managedPaymentSummary"); paymentBox.innerHTML="";
+    const totalLine=document.createElement("div"); totalLine.textContent="Payments received: "+money(ps.amountPaid)+" | Outstanding balance: "+money(ps.balance); paymentBox.appendChild(totalLine);
+    (ps.payments || []).forEach(pay => { const line=document.createElement("div"); line.className="order-detail-line"; const left=document.createElement("span"); left.textContent=(pay.paymentDate||"")+" · "+(pay.method||"Payment")+(pay.reference?" · "+pay.reference:""); const right=document.createElement("strong"); right.textContent=money(pay.amount); line.append(left,right); paymentBox.appendChild(line); });
+    if (!(ps.payments || []).length) { const none=document.createElement("div"); none.className="muted"; none.textContent="No payments have been recorded yet."; paymentBox.appendChild(none); }
+    document.getElementById("changeRequestCard").style.display=result.canRequestChanges ? "block" : "none";
+    document.getElementById("cancellationCard").style.display=result.canRequestCancellation ? "block" : "none";
+    document.getElementById("changeDate").value=o.collectionDate || "";
+    document.getElementById("changeDate").min=todayString();
+    document.getElementById("changeTime").innerHTML='<option value="">Keep current time ('+(o.collectionTime||'')+')</option>';
+    buildChangeItemEditor(o.items || []);
+    refreshChangeTimeSlots();
+  }
+
+  function buildChangeItemEditor(items) {
+    changeDraftRows = (items || []).map(it => ({productId:String(it.productId||""),productName:String(it.productName||""),quantity:Number(it.quantity)||0,choice:String(it.flavour||it.platterFourthSavoury||"")}));
+    renderChangeDraftRows();
+  }
+
+  function renderChangeDraftRows() {
+    const wrap=document.getElementById("changeItemsEditor"); wrap.innerHTML="";
+    changeDraftRows.forEach((draft,index)=>{
+      const box=document.createElement("div"); box.className="request-item";
+      const grid=document.createElement("div"); grid.style.display="grid"; grid.style.gridTemplateColumns="minmax(0,1fr) 88px"; grid.style.gap="8px";
+      const product=document.createElement("select"); product.setAttribute("aria-label","Product");
+      products.forEach(p=>{const o=document.createElement("option");o.value=String(p.id);o.textContent=p.name;product.appendChild(o);});
+      if(draft.productId && !products.some(p=>String(p.id)===String(draft.productId))){
+        const missing=document.createElement("option");
+        missing.value=draft.productId;
+        missing.textContent=(draft.productName||draft.productId)+" (Unavailable — remove or change)";
+        product.appendChild(missing);
+      }
+      product.value=draft.productId;
+      const qty=document.createElement("input");qty.type="number";qty.min="0";qty.step="1";qty.value=draft.quantity;qty.setAttribute("aria-label","Quantity");
+      const choice=document.createElement("select");choice.setAttribute("aria-label","Flavour or platter choice");
+      const refreshChoice=()=>{
+        const prod=products.find(p=>String(p.id)===String(product.value));
+        choice.innerHTML="";
+        if(!prod){const o=document.createElement("option");o.value="";o.textContent="Select an available product";choice.appendChild(o);choice.disabled=true;return;}
+        const isPlatter=String(prod.category||"").toLowerCase()==="platter" && String(prod.name||"").toLowerCase()!=="chicken strip platter";
+        const flKey=String(prod.name||"").toLowerCase()==="cocktail pies"?"pies":String(prod.name||"").trim().toLowerCase();
+        const choices=isPlatter?platterOptions.filter(x=>String(x.platter).trim().toLowerCase()===String(prod.name).trim().toLowerCase()).map(x=>x.option):(flavours[flKey]||[]);
+        if(!choices.length){const o=document.createElement("option");o.value="";o.textContent="No choice needed";choice.appendChild(o);choice.disabled=true;}
+        else{choice.disabled=false;const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent=isPlatter?"Choose fourth savoury":"Choose flavour";choice.appendChild(placeholder);choices.forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;choice.appendChild(o);});}
+        if(draft.choice && choices.includes(draft.choice)) choice.value=draft.choice;
+      };
+      product.onchange=()=>{draft.productId=product.value;draft.choice="";refreshChoice();};
+      qty.onchange=()=>{draft.quantity=Number(qty.value)||0;};
+      choice.onchange=()=>{draft.choice=choice.value;};
+      refreshChoice();
+      const remove=document.createElement("button");remove.type="button";remove.className="danger-sm";remove.textContent="Remove";remove.style.marginTop="8px";remove.onclick=()=>{changeDraftRows.splice(index,1);renderChangeDraftRows();};
+      grid.append(product,qty);box.appendChild(grid);box.appendChild(choice);box.appendChild(remove);wrap.appendChild(box);
+    });
+    const add=document.createElement("button");add.type="button";add.className="secondary";add.textContent="+ Add another product";add.style.width="100%";add.style.marginTop="8px";add.onclick=()=>{const first=products[0];if(!first){alert("No products are currently available.");return;}changeDraftRows.push({productId:String(first.id),productName:first.name,quantity:1,choice:""});renderChangeDraftRows();};
+    wrap.appendChild(add);
+    const note=document.createElement("p");note.className="muted";note.textContent="Adjust quantities, change a product or flavour, remove a line, or add another product. Your request will be reviewed before anything changes.";wrap.appendChild(note);
+  }
+
+  async function refreshChangeTimeSlots() {
+    if (!managedOrder) return;
+    const date=document.getElementById("changeDate").value || managedOrder.collectionDate;
+    const select=document.getElementById("changeTime");
+    const previous=select.value;
+    select.innerHTML='<option value="">Loading available times...</option>';
+    const items=(managedOrder.items || []).reduce((acc,it)=>{
+      const key=[it.productId,it.flavour || "",it.platterFourthSavoury || ""].join("|");
+      let found=acc.find(x=>x._key===key);
+      if(!found){found={_key:key,productId:it.productId,quantity:0,flavourQuantities:{},platterOptionQuantities:{}};acc.push(found);}
+      found.quantity+=Number(it.quantity)||0;
+      if(it.flavour) found.flavourQuantities[it.flavour]=(found.flavourQuantities[it.flavour]||0)+(Number(it.quantity)||0);
+      if(it.platterFourthSavoury) found.platterOptionQuantities[it.platterFourthSavoury]=(found.platterOptionQuantities[it.platterFourthSavoury]||0)+(Number(it.quantity)||0);
+      return acc;
+    },[]).map(({_key,...x})=>x);
+    try {
+      const slotCheckItems = date === managedOrder.collectionDate ? [] : items;
+      const slots=await callApi("getTimeSlots",{date:date,items:slotCheckItems});
+      select.innerHTML='<option value="">Keep current time ('+(managedOrder.collectionTime||'')+')</option>';
+      (slots||[]).forEach(slot=>{const option=document.createElement("option");option.value=slot.value;option.textContent=slot.label+(slot.available?"":" (Unavailable)");option.disabled=!slot.available;select.appendChild(option);});
+      if(previous && [...select.options].some(o=>o.value===previous&&!o.disabled)) select.value=previous;
+    } catch(err) { select.innerHTML='<option value="">Could not load times</option>'; }
+  }
+
+  async function sendChangeRequest() {
+    if (!managedOrder || managementBusy) return;
+    const items=[];
+    for(const draft of changeDraftRows){
+      const qty=Number(draft.quantity);
+      if(!Number.isInteger(qty)||qty<0){alert("Please enter whole-number quantities of zero or more.");return;}
+      if(qty===0) continue;
+      const prod=products.find(p=>String(p.id)===String(draft.productId));
+      if(!prod){alert("Please remove or replace any unavailable product before submitting.");return;}
+      const obj={productId:String(prod.id),quantity:qty,platterChoices:[],platterOptionQuantities:{},flavourQuantities:{}};
+      const isPlatter=String(prod.category||"").toLowerCase()==="platter"&&String(prod.name||"").toLowerCase()!=="chicken strip platter";
+      const flKey=String(prod.name||"").toLowerCase()==="cocktail pies"?"pies":String(prod.name||"").trim().toLowerCase();
+      const choices=isPlatter?platterOptions.filter(x=>String(x.platter).trim().toLowerCase()===String(prod.name).trim().toLowerCase()).map(x=>x.option):(flavours[flKey]||[]);
+      if(choices.length&&!draft.choice){alert("Please select a flavour or fourth savoury option for "+prod.name+".");return;}
+      if(isPlatter&&draft.choice)obj.platterOptionQuantities[draft.choice]=qty;
+      else if(choices.length&&draft.choice)obj.flavourQuantities[draft.choice]=qty;
+      items.push(obj);
+    }
+    if (!items.length) { alert("A change request must contain at least one item. To cancel the whole order, use Request Cancellation."); return; }
+    const requestedDate=document.getElementById("changeDate").value || managedOrder.collectionDate;
+    const requestedTime=document.getElementById("changeTime").value || managedOrder.collectionTime;
+    const payload={orderId:document.getElementById("lookupOrderId").value.trim(),phone:managedPhone,customerMessage:document.getElementById("changeMessage").value.trim(),requestedOrder:{collectionDate:requestedDate,collectionTime:requestedTime,items:items,notes:managedOrder.notes||""}};
+    managementBusy=true; const btn=document.getElementById("sendChangeBtn"); btn.disabled=true; btn.textContent="Submitting...";
+    const out=document.getElementById("changeMessageResult"); out.textContent="Sending your request..."; out.className="message";
+    try { const res=await callApi("submitCustomerChangeRequest",{payload:payload}); if(res.error || res.success===false) throw new Error(res.error||"Could not submit request."); out.textContent=res.message||"Your change request has been sent for approval."; out.className="message success-text"; }
+    catch(err){out.textContent=err.message;out.className="message error-text";}
+    finally{managementBusy=false;btn.disabled=false;btn.textContent="Submit Change Request";}
+  }
+
+  function toggleOtherReason() { document.getElementById("otherReasonWrap").style.display=document.getElementById("cancelReason").value==="Other"?"block":"none"; }
+
+  async function sendCancellationRequest() {
+    if (!managedOrder || managementBusy) return;
+    const reason=document.getElementById("cancelReason").value;
+    const manualReason=document.getElementById("otherReason").value.trim();
+    if(!reason){alert("Please choose a cancellation reason.");return;}
+    if(reason==="Other"&&!manualReason){alert("Please explain the cancellation reason.");return;}
+    if(!confirm("Send a cancellation request for order "+(managedOrder.orderId||document.getElementById("lookupOrderId").value)+"? Your order will remain active until Occasional Treats approves it."))return;
+    managementBusy=true;const btn=document.getElementById("sendCancelBtn");btn.disabled=true;btn.textContent="Submitting...";
+    const out=document.getElementById("cancelMessageResult");out.textContent="Sending your request...";out.className="message";
+    try{const payload={orderId:document.getElementById("lookupOrderId").value.trim(),phone:managedPhone,reason:reason,manualReason:manualReason,additionalDetails:document.getElementById("cancelDetails").value.trim()};const res=await callApi("submitCustomerCancellationRequest",{payload:payload});if(res.error||res.success===false)throw new Error(res.error||"Could not submit request.");out.textContent=res.message||"Your cancellation request has been sent for review.";out.className="message success-text";}
+    catch(err){out.textContent=err.message;out.className="message error-text";}
+    finally{managementBusy=false;btn.disabled=false;btn.textContent="Submit Cancellation Request";}
+  }
+
 </script>
 </body>
 </html>
