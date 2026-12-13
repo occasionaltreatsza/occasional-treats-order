@@ -408,8 +408,17 @@
       <h2>Manage My Order</h2>
       <p class="manage-help">Enter your order number and the WhatsApp number you used when placing the order. We’ll verify these details before showing your order.</p>
       <div class="grid">
-        <div><label>Order Number *</label><input id="lookupOrderId" placeholder="e.g. ORD001"></div>
-        <div><label>WhatsApp Number *</label><input id="lookupPhone" type="tel" placeholder="e.g. 082 123 4567 or +27 82 123 4567"></div>
+        <div>
+          <label>Order Number *</label>
+          <div style="display:flex;align-items:center;border:1px solid #cbd5e1;border-radius:7px;background:white;overflow:hidden;">
+            <span style="padding:11px 12px;background:#eef4fb;font-weight:bold;color:#173f70;border-right:1px solid #cbd5e1;font-size:15px;">ORD</span>
+            <input id="lookupOrderId" placeholder="001" style="border:0;border-radius:0;box-shadow:none;" maxlength="10">
+          </div>
+        </div>
+        <div>
+          <label>WhatsApp Number *</label>
+          <input id="lookupPhone" type="tel" placeholder="e.g. 082 123 4567">
+        </div>
       </div>
       <button type="button" class="primary" id="lookupBtn" style="width:100%;margin-top:12px" onclick="lookupOrder()">Find My Order</button>
       <div id="lookupMessage" class="message"></div>
@@ -482,7 +491,7 @@
         </div>
         <div>
           <label>WhatsApp Number *</label>
-          <input id="phone" type="tel" placeholder="e.g. 082 123 4567 or +27 82 123 4567">
+          <input id="phone" type="tel" placeholder="e.g. 082 123 4567">
         </div>
         <div>
           <label>Collection Date *</label>
@@ -1174,23 +1183,49 @@
     });
   }
 
+  function normalizePhoneInput_(val) {
+    let p = String(val || "").trim().replace(/[\s()\-]/g, "");
+    if (p.startsWith("+")) p = p.substring(1);
+    p = p.replace(/\D/g, "");
+    if (p.startsWith("0027") && p.length === 13) p = p.substring(2);
+    if (p.startsWith("0") && p.length === 10) p = "27" + p.substring(1);
+    if (/^[678]\d{8}$/.test(p)) p = "27" + p;
+    return p;
+  }
+
   async function lookupOrder() {
     if (managementBusy) return;
-    const orderId = document.getElementById("lookupOrderId").value.trim();
-    const phone = document.getElementById("lookupPhone").value.trim();
+    let rawOrderId = document.getElementById("lookupOrderId").value.trim().toUpperCase();
+    if (rawOrderId && !rawOrderId.startsWith("ORD")) {
+      rawOrderId = "ORD" + rawOrderId.replace(/^ORD/i, "");
+    }
+    const rawPhone = document.getElementById("lookupPhone").value.trim();
+    const phone = normalizePhoneInput_(rawPhone);
     const msg = document.getElementById("lookupMessage");
-    if (!orderId || !phone) { msg.textContent = "Please enter your order number and WhatsApp number."; msg.className="message error-text"; return; }
-    managementBusy = true; msg.textContent = "Checking your details..."; msg.className="message";
+
+    if (!rawOrderId || rawOrderId === "ORD" || !phone) {
+      msg.textContent = "Please enter your order number and WhatsApp number.";
+      msg.className = "message error-text";
+      return;
+    }
+
+    managementBusy = true; msg.textContent = "Checking your details..."; msg.className = "message";
     document.getElementById("lookupBtn").disabled = true;
     try {
-      const result = await callApi("lookupCustomerOrder", {orderId:orderId, phone:phone});
+      const result = await callApi("lookupCustomerOrder", { orderId: rawOrderId, phone: phone });
       if (result.error || result.success === false) throw new Error(result.error || "We could not find your order.");
       managedOrder = result.order; managedPaymentSummary = result.paymentSummary; managedPhone = phone;
       renderManagedOrder(result);
-      msg.textContent = "Order found. Your details have been verified."; msg.className="message success-text";
-      document.getElementById("managedOrderPanel").style.display="block";
-    } catch(err) { msg.textContent = err.message || "Could not find order."; msg.className="message error-text"; document.getElementById("managedOrderPanel").style.display="none"; }
-    finally { managementBusy=false; document.getElementById("lookupBtn").disabled=false; }
+      msg.textContent = "Order found. Your details have been verified."; msg.className = "message success-text";
+      document.getElementById("managedOrderPanel").style.display = "block";
+    } catch(err) {
+      msg.textContent = err.message || "Could not find order.";
+      msg.className = "message error-text";
+      document.getElementById("managedOrderPanel").style.display = "none";
+    } finally {
+      managementBusy = false;
+      document.getElementById("lookupBtn").disabled = false;
+    }
   }
 
   function renderManagedOrder(result) {
@@ -1302,9 +1337,11 @@
       items.push(obj);
     }
     if (!items.length) { alert("A change request must contain at least one item. To cancel the whole order, use Request Cancellation."); return; }
+    let rawOrderId = document.getElementById("lookupOrderId").value.trim().toUpperCase();
+    if (rawOrderId && !rawOrderId.startsWith("ORD")) rawOrderId = "ORD" + rawOrderId;
     const requestedDate=document.getElementById("changeDate").value || managedOrder.collectionDate;
     const requestedTime=document.getElementById("changeTime").value || managedOrder.collectionTime;
-    const payload={orderId:document.getElementById("lookupOrderId").value.trim(),phone:managedPhone,customerMessage:document.getElementById("changeMessage").value.trim(),requestedOrder:{collectionDate:requestedDate,collectionTime:requestedTime,items:items,notes:managedOrder.notes||""}};
+    const payload={orderId:rawOrderId,phone:managedPhone,customerMessage:document.getElementById("changeMessage").value.trim(),requestedOrder:{collectionDate:requestedDate,collectionTime:requestedTime,items:items,notes:managedOrder.notes||""}};
     managementBusy=true; const btn=document.getElementById("sendChangeBtn"); btn.disabled=true; btn.textContent="Submitting...";
     const out=document.getElementById("changeMessageResult"); out.textContent="Sending your request..."; out.className="message";
     try { const res=await callApi("submitCustomerChangeRequest",{payload:payload}); if(res.error || res.success===false) throw new Error(res.error||"Could not submit request."); out.textContent=res.message||"Your change request has been sent for approval."; out.className="message success-text"; }
@@ -1320,10 +1357,12 @@
     const manualReason=document.getElementById("otherReason").value.trim();
     if(!reason){alert("Please choose a cancellation reason.");return;}
     if(reason==="Other"&&!manualReason){alert("Please explain the cancellation reason.");return;}
-    if(!confirm("Send a cancellation request for order "+(managedOrder.orderId||document.getElementById("lookupOrderId").value)+"? Your order will remain active until Occasional Treats approves it."))return;
+    let rawOrderId = document.getElementById("lookupOrderId").value.trim().toUpperCase();
+    if (rawOrderId && !rawOrderId.startsWith("ORD")) rawOrderId = "ORD" + rawOrderId;
+    if(!confirm("Send a cancellation request for order "+(managedOrder.orderId||rawOrderId)+"? Your order will remain active until Occasional Treats approves it."))return;
     managementBusy=true;const btn=document.getElementById("sendCancelBtn");btn.disabled=true;btn.textContent="Submitting...";
     const out=document.getElementById("cancelMessageResult");out.textContent="Sending your request...";out.className="message";
-    try{const payload={orderId:document.getElementById("lookupOrderId").value.trim(),phone:managedPhone,reason:reason,manualReason:manualReason,additionalDetails:document.getElementById("cancelDetails").value.trim()};const res=await callApi("submitCustomerCancellationRequest",{payload:payload});if(res.error||res.success===false)throw new Error(res.error||"Could not submit request.");out.textContent=res.message||"Your cancellation request has been sent for review.";out.className="message success-text";}
+    try{const payload={orderId:rawOrderId,phone:managedPhone,reason:reason,manualReason:manualReason,additionalDetails:document.getElementById("cancelDetails").value.trim()};const res=await callApi("submitCustomerCancellationRequest",{payload:payload});if(res.error||res.success===false)throw new Error(res.error||"Could not submit request.");out.textContent=res.message||"Your cancellation request has been sent for review.";out.className="message success-text";}
     catch(err){out.textContent=err.message;out.className="message error-text";}
     finally{managementBusy=false;btn.disabled=false;btn.textContent="Submit Cancellation Request";}
   }
