@@ -647,6 +647,40 @@
   let managementBusy = false;
   let changeDraftRows = [];
 
+  // Keep recent slot results briefly and share identical in-flight requests.
+  // The server still re-checks capacity when an order is actually submitted.
+  const CUSTOMER_SLOT_CACHE_MS = 7000;
+  const customerSlotCache_ = new Map();
+  const customerSlotRequests_ = new Map();
+  let checkoutSlotRequestSequence_ = 0;
+  let changeSlotRequestSequence_ = 0;
+
+  function getCustomerTimeSlots_(date, items) {
+    const itemList = Array.isArray(items) ? items : [];
+    const key = String(date || "") + "|" + JSON.stringify(itemList);
+    const now = Date.now();
+    const cached = customerSlotCache_.get(key);
+    if (cached && now - cached.savedAt < CUSTOMER_SLOT_CACHE_MS) {
+      return Promise.resolve(cached.slots);
+    }
+    if (customerSlotRequests_.has(key)) return customerSlotRequests_.get(key);
+
+    const request = callApi("getTimeSlots", { date: date, items: itemList })
+      .then(slots => {
+        const safeSlots = Array.isArray(slots) ? slots : [];
+        customerSlotCache_.set(key, { savedAt: Date.now(), slots: safeSlots });
+        if (customerSlotCache_.size > 30) {
+          const oldestKey = customerSlotCache_.keys().next().value;
+          customerSlotCache_.delete(oldestKey);
+        }
+        return safeSlots;
+      })
+      .finally(() => customerSlotRequests_.delete(key));
+
+    customerSlotRequests_.set(key, request);
+    return request;
+  }
+
   function money(v) { return "R" + Number(v || 0).toFixed(2); }
 
   function escapeHtml(value) {
@@ -1063,17 +1097,23 @@
   }
 
   function refreshAvailableTimeSlots() {
+    const requestId = ++checkoutSlotRequestSequence_;
     const dateVal = document.getElementById("collectionDate").value;
     const select = document.getElementById("collectionTime");
     const hint = document.getElementById("slotStatusHint");
     if (!dateVal) return;
 
     const prevTime = select.value;
+    const requestedItems = buildPayloadItems();
     select.innerHTML = '<option value="">Checking available slots...</option>';
     hint.textContent = "Checking kitchen availability...";
 
-    callApi("getTimeSlots", { date: dateVal, items: buildPayloadItems() })
+    getCustomerTimeSlots_(dateVal, requestedItems)
       .then(slots => {
+        // Ignore older responses if the customer has since chosen another date.
+        if (requestId !== checkoutSlotRequestSequence_ ||
+            dateVal !== document.getElementById("collectionDate").value) return;
+
         select.innerHTML = '<option value="">Choose a collection time</option>';
         let fullCount = 0;
         (slots || []).forEach(s => {
@@ -1091,6 +1131,8 @@
           : "";
       })
       .catch(err => {
+        if (requestId !== checkoutSlotRequestSequence_ ||
+            dateVal !== document.getElementById("collectionDate").value) return;
         select.innerHTML = '<option value="">Could not load times</option>';
         hint.textContent = err.message;
       });
@@ -1296,26 +1338,45 @@
 
   async function refreshChangeTimeSlots() {
     if (!managedOrder) return;
-    const date=document.getElementById("changeDate").value || managedOrder.collectionDate;
-    const select=document.getElementById("changeTime");
-    const previous=select.value;
-    select.innerHTML='<option value="">Loading available times...</option>';
-    const items=(managedOrder.items || []).reduce((acc,it)=>{
-      const key=[it.productId,it.flavour || "",it.platterFourthSavoury || ""].join("|");
-      let found=acc.find(x=>x._key===key);
-      if(!found){found={_key:key,productId:it.productId,quantity:0,flavourQuantities:{},platterOptionQuantities:{}};acc.push(found);}
-      found.quantity+=Number(it.quantity)||0;
-      if(it.flavour) found.flavourQuantities[it.flavour]=(found.flavourQuantities[it.flavour]||0)+(Number(it.quantity)||0);
-      if(it.platterFourthSavoury) found.platterOptionQuantities[it.platterFourthSavoury]=(found.platterOptionQuantities[it.platterFourthSavoury]||0)+(Number(it.quantity)||0);
+    const requestId = ++changeSlotRequestSequence_;
+    const date = document.getElementById("changeDate").value || managedOrder.collectionDate;
+    const select = document.getElementById("changeTime");
+    const previous = select.value;
+    select.innerHTML = '<option value="">Loading available times...</option>';
+
+    const items = (managedOrder.items || []).reduce((acc, it) => {
+      const key = [it.productId, it.flavour || "", it.platterFourthSavoury || ""].join("|");
+      let found = acc.find(x => x._key === key);
+      if (!found) {
+        found = { _key: key, productId: it.productId, quantity: 0, flavourQuantities: {}, platterOptionQuantities: {} };
+        acc.push(found);
+      }
+      found.quantity += Number(it.quantity) || 0;
+      if (it.flavour) found.flavourQuantities[it.flavour] = (found.flavourQuantities[it.flavour] || 0) + (Number(it.quantity) || 0);
+      if (it.platterFourthSavoury) found.platterOptionQuantities[it.platterFourthSavoury] = (found.platterOptionQuantities[it.platterFourthSavoury] || 0) + (Number(it.quantity) || 0);
       return acc;
-    },[]).map(({_key,...x})=>x);
+    }, []).map(({ _key, ...x }) => x);
+
     try {
       const slotCheckItems = date === managedOrder.collectionDate ? [] : items;
-      const slots=await callApi("getTimeSlots",{date:date,items:slotCheckItems});
-      select.innerHTML='<option value="">Keep current time ('+(managedOrder.collectionTime||'')+')</option>';
-      (slots||[]).forEach(slot=>{const option=document.createElement("option");option.value=slot.value;option.textContent=slot.label+(slot.available?"":" (Unavailable)");option.disabled=!slot.available;select.appendChild(option);});
-      if(previous && [...select.options].some(o=>o.value===previous&&!o.disabled)) select.value=previous;
-    } catch(err) { select.innerHTML='<option value="">Could not load times</option>'; }
+      const slots = await getCustomerTimeSlots_(date, slotCheckItems);
+      if (requestId !== changeSlotRequestSequence_ || !managedOrder ||
+          date !== (document.getElementById("changeDate").value || managedOrder.collectionDate)) return;
+
+      select.innerHTML = '<option value="">Keep current time (' + (managedOrder.collectionTime || "") + ')</option>';
+      (slots || []).forEach(slot => {
+        const option = document.createElement("option");
+        option.value = slot.value;
+        option.textContent = slot.label + (slot.available ? "" : " (Unavailable)");
+        option.disabled = !slot.available;
+        select.appendChild(option);
+      });
+      if (previous && [...select.options].some(o => o.value === previous && !o.disabled)) select.value = previous;
+    } catch (err) {
+      if (requestId === changeSlotRequestSequence_) {
+        select.innerHTML = '<option value="">Could not load times</option>';
+      }
+    }
   }
 
   async function sendChangeRequest() {
